@@ -1,0 +1,64 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: campusplace-mysql
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-campusplace_db}
+      MYSQL_USER: ${MYSQL_USER:-campusplace}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-campusplace_secret}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_secret}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: campusplace-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-campusplace_db}
+      MYSQL_USER: ${MYSQL_USER:-campusplace}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-campusplace_secret}
+      JWT_SECRET: ${JWT_SECRET:-CampusPlaceSuperSecretKeyForJWTGeneration2026MustBeAtLeast64CharsLong!}
+      STORAGE_BASE_DIR: /app/storage/resumes
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - resume_storage:/app/storage/resumes
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: campusplace-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  mysql_data:
+  resume_storage:
